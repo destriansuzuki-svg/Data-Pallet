@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sistem Pendataan Pallet & Troli NG</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js untuk Grafik Visualisasi -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        industrial: {
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            accent: '#2563eb',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        .tab-content { display: none; animation: fadeIn 0.25s ease-in-out; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .touch-btn:active { transform: scale(0.92); transition: transform 0.1s; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spin { animation: spin 0.9s linear infinite; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-24 md:pb-8">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 md:left-auto z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">Konfirmasi</h3>
+            </div>
+            <p id="modal-message" class="text-sm text-slate-600 mb-6">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal (URL Google Apps Script) -->
+    <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Koneksi Google Sheets</h3>
+                        <p class="text-[11px] text-slate-500">Atur endpoint Web App Apps Script</p>
+                    </div>
+                </div>
+                <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="space-y-3 mb-5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Web App URL (/exec)</label>
+                    <input type="url" id="setting-sheets-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Token Keamanan (Opsional)</label>
+                    <input type="text" id="setting-sheets-token" placeholder="Kosongkan jika SECRET_TOKEN kosong" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600">
+                    <p class="font-semibold text-slate-800 mb-1">Antrean Belum Terkirim: <span id="setting-pending-count" class="text-orange-600">0</span> item</p>
+                    Data tetap tersimpan aman di perangkat lokal walau sinyal terputus.
+                </div>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Batal</button>
+                <button onclick="saveSettings()" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition">Simpan & Sync</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Layout -->
+    <div class="min-h-screen flex flex-col md:flex-row">
+
+        <!-- Sidebar (Desktop) -->
+        <aside class="hidden md:flex md:flex-col md:w-64 bg-industrial-900 text-white shrink-0 sticky top-0 h-screen shadow-xl">
+            <div class="p-6 border-b border-slate-800 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
+                    <i data-lucide="clipboard-check" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight tracking-tight">PalletGuard</h1>
+                    <p class="text-[11px] text-slate-400 font-medium">Sistem Inspeksi NG</p>
+                </div>
+            </div>
+            <nav class="flex-1 p-4 space-y-2">
+                <button onclick="switchTab('input')" id="nav-desk-input" class="nav-desk-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-md transition">
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    Input Inspeksi
+                </button>
+                <button onclick="switchTab('dashboard')" id="nav-desk-dashboard" class="nav-desk-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                    Dashboard KPI
+                </button>
+                <button onclick="switchTab('rekap')" id="nav-desk-rekap" class="nav-desk-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <i data-lucide="table-2" class="w-5 h-5"></i>
+                    Rekap & Riwayat
+                </button>
+            </nav>
+            <div class="p-4 border-t border-slate-800">
+                <div class="bg-slate-800/80 rounded-xl p-3 text-xs text-slate-400">
+                    <p id="sync-status-desk" class="font-semibold text-slate-200 mb-1 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span> Mode Lokal
+                    </p>
+                    <p id="sync-subtext-desk" class="text-[11px]">Data tersimpan di browser perangkat ini.</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- Header -->
+            <header class="bg-industrial-900 text-white px-4 py-3.5 sticky top-0 z-30 shadow-md md:bg-white md:text-slate-900 md:border-b md:border-slate-200 md:shadow-none flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center md:hidden shrink-0">
+                        <i data-lucide="clipboard-check" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 id="page-title" class="font-bold text-base md:text-xl leading-tight truncate">Input Pengecekan Cepat</h2>
+                        <p class="text-[11px] text-slate-400 md:text-slate-500 flex items-center gap-1.5">
+                            <span id="sync-dot-mob" class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block md:hidden"></span>
+                            <span id="sync-label-header">Checksheet Inspeksi Palet & Troli NG</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button onclick="openSettingsModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 md:bg-slate-100 md:hover:bg-slate-200 text-slate-200 md:text-slate-700 transition touch-btn" title="Pengaturan Google Sheets">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="manualSync()" id="btn-sync-header" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition touch-btn" title="Sinkronkan dengan Google Sheets">
+                        <i id="icon-sync-header" data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Sync</span>
+                        <span id="pending-badge" class="hidden bg-orange-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">0</span>
+                    </button>
+                    <button onclick="exportToCSV()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition touch-btn">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Export CSV</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Container -->
+            <main class="flex-1 p-3 sm:p-5 lg:p-6 max-w-7xl w-full mx-auto">
+
+                <!-- TAB 1: INPUT PENGECEKAN CEPAT -->
+                <section id="tab-input" class="tab-content active space-y-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="user-check" class="w-4 h-4 text-blue-600"></i> Informasi Inspeksi
+                            </h3>
+                            <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">Checksheet Aktif</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Tanggal Inspeksi</label>
+                                <input type="date" id="inp-date" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Shift Kerja</label>
+                                <select id="inp-shift" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                    <option value="Shift 1">Shift 1 (Pagi)</option>
+                                    <option value="Shift 2">Shift 2 (Sore)</option>
+                                    <option value="Shift 3">Shift 3 (Malam)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Nama Petugas / Checker</label>
+                                <input type="text" id="inp-checker" placeholder="Contoh: Budi Santoso" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between px-1">
+                        <h3 class="text-sm font-bold text-slate-800">Daftar Palet / Troli (6 Jenis)</h3>
+                        <button onclick="confirmResetForm()" class="text-xs font-semibold text-red-600 hover:text-red-700 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-red-50 transition">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Angka
+                        </button>
+                    </div>
+
+                    <div id="pallet-cards-container" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+                    <div class="bg-industrial-900 text-white rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 mt-4">
+                        <div class="flex items-center gap-6 w-full sm:w-auto justify-around sm:justify-start">
+                            <div>
+                                <p class="text-[11px] text-slate-400 font-medium">Total Cek Sesi Ini</p>
+                                <p id="session-total-check" class="text-xl font-extrabold text-white">0</p>
+                            </div>
+                            <div class="h-8 w-px bg-slate-700"></div>
+                            <div>
+                                <p class="text-[11px] text-slate-400 font-medium">Total Temuan NG</p>
+                                <p id="session-total-ng" class="text-xl font-extrabold text-orange-400">0</p>
+                            </div>
+                            <div class="h-8 w-px bg-slate-700"></div>
+                            <div>
+                                <p class="text-[11px] text-slate-400 font-medium">% NG</p>
+                                <p id="session-ng-rate" class="text-xl font-extrabold text-red-400">0%</p>
+                            </div>
+                        </div>
+                        <button onclick="saveInspection()" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold text-sm shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition touch-btn">
+                            <i data-lucide="save" class="w-5 h-5"></i>
+                            Simpan Data Inspeksi
+                        </button>
+                    </div>
+                </section>
+
+                <!-- TAB 2: DASHBOARD KPI -->
+                <section id="tab-dashboard" class="tab-content space-y-5">
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">Total Unit Cek</span>
+                                <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <i data-lucide="layers" class="w-4 h-4"></i>
+                                </div>
+                            </div>
+                            <p id="kpi-total-check" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</p>
+                            <p class="text-[11px] text-slate-400 mt-1">Akumulasi semua data</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">Total Unit NG</span>
+                                <div class="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
+                                    <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+                                </div>
+                            </div>
+                            <p id="kpi-total-ng" class="text-2xl sm:text-3xl font-extrabold text-red-600">0</p>
+                            <p class="text-[11px] text-slate-400 mt-1">Total semua kerusakan</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">Persentase NG</span>
+                                <div class="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+                                    <i data-lucide="percent" class="w-4 h-4"></i>
+                                </div>
+                            </div>
+                            <p id="kpi-ng-rate" class="text-2xl sm:text-3xl font-extrabold text-orange-500">0.0%</p>
+                            <p id="kpi-status-badge" class="text-[11px] font-semibold text-emerald-600 mt-1">Status: Baik</p>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-slate-500">NG Terbanyak</span>
+                                <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                                    <i data-lucide="wrench" class="w-4 h-4"></i>
+                                </div>
+                            </div>
+                            <p id="kpi-top-ng" class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight truncate">-</p>
+                            <p id="kpi-top-ng-count" class="text-[11px] text-slate-500 mt-1">0 temuan</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+                            <h3 class="text-sm font-bold text-slate-800 mb-1">Perbandingan NG per Jenis Palet/Troli</h3>
+                            <p class="text-xs text-slate-500 mb-4">Distribusi jumlah temuan kerusakan pada setiap jenis unit</p>
+                            <div class="relative h-64 sm:h-72 w-full">
+                                <canvas id="chart-by-pallet"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+                            <h3 class="text-sm font-bold text-slate-800 mb-1">Distribusi Berdasarkan Kategori NG</h3>
+                            <p class="text-xs text-slate-500 mb-4">Proporsi jenis kerusakan paling dominan</p>
+                            <div class="relative h-64 sm:h-72 w-full flex items-center justify-center">
+                                <canvas id="chart-by-category"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 3: REKAP & RIWAYAT -->
+                <section id="tab-rekap" class="tab-content space-y-5">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Filter Tanggal</label>
+                                <input type="date" id="filter-date" onchange="renderRekap()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Filter Shift</label>
+                                <select id="filter-shift" onchange="renderRekap()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="ALL">Semua Shift</option>
+                                    <option value="Shift 1">Shift 1</option>
+                                    <option value="Shift 2">Shift 2</option>
+                                    <option value="Shift 3">Shift 3</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">Cari Nama Palet</label>
+                                <input type="text" id="filter-search" oninput="renderRekap()" placeholder="Cari palet..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="resetFilters()" class="flex-1 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                                    Reset Filter
+                                </button>
+                                <button onclick="confirmClearAllData()" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition flex items-center justify-center gap-1" title="Hapus Semua Riwayat">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-800">Matriks Rekapitulasi Checksheet</h3>
+                                <p class="text-xs text-slate-500">Ringkasan terakumulasi sesuai filter aktif</p>
+                            </div>
+                            <button onclick="exportToCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Download CSV/Excel
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left border-collapse min-w-[820px]">
+                                <thead>
+                                    <tr class="bg-industrial-800 text-white text-center uppercase tracking-wider text-[11px]">
+                                        <th rowspan="2" class="border border-slate-600 px-3 py-2.5 w-10">NO</th>
+                                        <th rowspan="2" class="border border-slate-600 px-3 py-2.5 text-left min-w-[180px]">NAMA PALET/TROLI</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5">JUMLAH<br>CEK</th>
+                                        <th colspan="2" class="border border-slate-600 px-2 py-1.5 bg-slate-700">NG RODA</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5">TIDAK ADA<br>PENGUNCI</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5">NG<br>DEFORMASI</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5">NG KARET<br>RODA</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5">NG LAIN</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5 bg-red-700">TOTAL<br>NG</th>
+                                        <th rowspan="2" class="border border-slate-600 px-2 py-2.5 bg-orange-600">% NG</th>
+                                    </tr>
+                                    <tr class="bg-slate-700 text-slate-100 text-center text-[10px]">
+                                        <th class="border border-slate-600 px-2 py-1.5">TETAP</th>
+                                        <th class="border border-slate-600 px-2 py-1.5">PUTAR</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rekap-matrix-body" class="divide-y divide-slate-200 font-medium text-slate-700"></tbody>
+                                <tfoot id="rekap-matrix-foot" class="bg-slate-100 font-extrabold text-slate-900 text-center border-t-2 border-slate-300"></tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100">
+                            <h3 class="text-sm font-bold text-slate-800">Riwayat Sesi Inspeksi</h3>
+                            <p class="text-xs text-slate-500">Daftar log data yang telah disimpan</p>
+                        </div>
+                        <div id="history-log-container" class="divide-y divide-slate-100 max-h-96 overflow-y-auto"></div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation Bar (Mobile Only) -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] z-40 px-2 py-1.5 flex justify-around items-center">
+        <button onclick="switchTab('input')" id="nav-mob-input" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-blue-600 bg-blue-50/70 transition">
+            <i data-lucide="plus-circle" class="w-5 h-5 mb-0.5"></i>
+            <span class="text-[10px] font-bold">Input Cek</span>
+        </button>
+        <button onclick="switchTab('dashboard')" id="nav-mob-dashboard" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-slate-500 transition">
+            <i data-lucide="bar-chart-3" class="w-5 h-5 mb-0.5"></i>
+            <span class="text-[10px] font-semibold">Dashboard</span>
+        </button>
+        <button onclick="switchTab('rekap')" id="nav-mob-rekap" class="nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-slate-500 transition">
+            <i data-lucide="table-2" class="w-5 h-5 mb-0.5"></i>
+            <span class="text-[10px] font-semibold">Rekap Data</span>
+        </button>
+    </nav>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI GOOGLE SHEETS (BISA DIUBAH DARI MENU PENGATURAN)
+        // ==========================================
+        const DEFAULT_SHEETS_URL = ''; // Tempel URL Web App /exec di sini jika ingin langsung aktif untuk semua device
+        const DEFAULT_SHEETS_TOKEN = '';
+
+        const STORAGE_KEY = 'palletguard_ng_records_v2';
+        const QUEUE_KEY = 'palletguard_ng_queue_v2';
+        const CONFIG_KEY = 'palletguard_sheets_config_v2';
+
+        const PALLET_TYPES = [
+            { id: 'cover_frame', no: '1', name: 'PALET COVER FRAME' },
+            { id: 'front_fender', no: '2', name: 'PALET FRONT FENDER' },
+            { id: 'papan', no: '3', name: 'PALET PAPAN' },
+            { id: 'panjang', no: '4', name: 'PALET PANJANG' },
+            { id: 'shield_leg', no: '5', name: 'PALET SHIELD LEG FRONT' },
+            { id: 'troli', no: '-', name: 'TROLI' }
+        ];
+
+        const NG_CATEGORIES = [
+            { key: 'roda_tetap', label: 'NG Roda: Tetap', short: 'Roda Tetap', color: '#ef4444' },
+            { key: 'roda_putar', label: 'NG Roda: Putar', short: 'Roda Putar', color: '#f97316' },
+            { key: 'no_lock', label: 'Tidak Ada Pengunci', short: 'No Pengunci', color: '#eab308' },
+            { key: 'deformasi', label: 'NG Deformasi', short: 'Deformasi', color: '#8b5cf6' },
+            { key: 'karet_roda', label: 'NG Karet Roda', short: 'Karet Roda', color: '#06b6d4' },
+            { key: 'lain', label: 'NG Lain', short: 'NG Lain', color: '#64748b' }
+        ];
+
+        let currentDraft = {};
+        let records = [];
+        let pendingQueue = [];
+        let sheetsConfig = { url: DEFAULT_SHEETS_URL, token: DEFAULT_SHEETS_TOKEN };
+        let chartByPallet = null;
+        let chartByCategory = null;
+        let confirmCallback = null;
+
+        // ==========================================
+        // INISIALISASI
+        // ==========================================
+        window.onload = () => {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('inp-date').value = today;
+
+            loadConfig();
+            loadRecords();
+            loadQueue();
+            initEmptyDraft();
+            renderInputCards();
+            updateSessionSummary();
+            updateSyncUI(sheetsConfig.url ? 'ready' : 'unconfigured');
+            lucide.createIcons();
+
+            if (sheetsConfig.url) {
+                flushQueueAndPull(true);
+            }
+
+            window.addEventListener('online', () => {
+                if (sheetsConfig.url) flushQueueAndPull(true);
+            });
+            window.addEventListener('offline', () => {
+                updateSyncUI('offline');
+            });
+        };
+
+        function loadConfig() {
+            try {
+                const raw = localStorage.getItem(CONFIG_KEY);
+                if (raw) {
+                    const saved = JSON.parse(raw);
+                    sheetsConfig.url = saved.url || DEFAULT_SHEETS_URL;
+                    sheetsConfig.token = saved.token || DEFAULT_SHEETS_TOKEN;
+                }
+            } catch (_) {}
+        }
+
+        function loadRecords() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                records = raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                records = [];
+            }
+        }
+
+        function persistRecords() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+            } catch (_) {
+                showToast('Penyimpanan browser penuh', 'error');
+            }
+        }
+
+        function loadQueue() {
+            try {
+                const raw = localStorage.getItem(QUEUE_KEY);
+                pendingQueue = raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                pendingQueue = [];
+            }
+        }
+
+        function persistQueue() {
+            localStorage.setItem(QUEUE_KEY, JSON.stringify(pendingQueue));
+            updatePendingBadge();
+        }
+
+        function updatePendingBadge() {
+            const badge = document.getElementById('pending-badge');
+            const count = pendingQueue.length;
+            if (count > 0) {
+                badge.textContent = count;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+            const settingCount = document.getElementById('setting-pending-count');
+            if (settingCount) settingCount.textContent = count;
+        }
+
+        function updateSyncUI(state, customMsg) {
+            const deskEl = document.getElementById('sync-status-desk');
+            const subEl = document.getElementById('sync-subtext-desk');
+            const mobDot = document.getElementById('sync-dot-mob');
+            const syncIcon = document.getElementById('icon-sync-header');
+
+            const map = {
+                unconfigured: { dot: 'bg-amber-400', label: 'Mode Lokal', sub: 'Atur URL Google Sheets di ikon ⚙️.' },
+                ready: { dot: 'bg-blue-400', label: 'Siap Sinkron', sub: 'Terhubung ke Google Sheets.' },
+                syncing: { dot: 'bg-sky-400', label: 'Menyinkronkan...', sub: 'Menghubungi Google Sheets...' },
+                synced: { dot: 'bg-emerald-400', label: 'Tersinkron', sub: customMsg || 'Data terbaru sudah di Spreadsheet.' },
+                offline: { dot: 'bg-orange-400', label: 'Offline / Antre Sync', sub: 'Data disimpan lokal & akan dikirim otomatis.' }
+            };
+
+            const info = map[state] || map.ready;
+            deskEl.innerHTML = `<span class="w-2 h-2 rounded-full ${info.dot}"></span> ${info.label}`;
+            subEl.textContent = info.sub;
+            mobDot.className = `w-1.5 h-1.5 rounded-full ${info.dot} inline-block md:hidden`;
+            if (syncIcon) syncIcon.classList.toggle('spin', state === 'syncing');
+            updatePendingBadge();
+        }
+
+        // ==========================================
+        // SINKRONISASI GOOGLE SHEETS
+        // ==========================================
+        function buildSummaryPayload() {
+            const agg = getAggregatedData(records);
+            const rate = agg.grandTotalCheck > 0
+                ? ((agg.grandTotalNG / agg.grandTotalCheck) * 100).toFixed(1) + '%'
+                : '0.0%';
+            return {
+                total_check: agg.grandTotalCheck,
+                total_ng: agg.grandTotalNG,
+                ng_rate_pct: rate
+            };
+        }
+
+        async function sendPayloadToSheets(payload) {
+            if (!sheetsConfig.url) {
+                pendingQueue.push(payload);
+                persistQueue();
+                updateSyncUI('unconfigured');
+                return false;
+            }
+            if (!navigator.onLine) {
+                pendingQueue.push(payload);
+                persistQueue();
+                updateSyncUI('offline');
+                return false;
+            }
+
+            try {
+                updateSyncUI('syncing');
+                await fetch(sheetsConfig.url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ ...payload, token: sheetsConfig.token || '' })
+                });
+                updateSyncUI('synced', 'Terkirim ke Google Sheets.');
+                return true;
+            } catch (_) {
+                pendingQueue.push(payload);
+                persistQueue();
+                updateSyncUI('offline');
+                return false;
+            }
+        }
+
+        async function pullFromSheets(silent = false) {
+            if (!sheetsConfig.url) {
+                if (!silent) openSettingsModal();
+                return false;
+            }
+            try {
+                updateSyncUI('syncing');
+                const tokenParam = sheetsConfig.token ? `&token=${encodeURIComponent(sheetsConfig.token)}` : '';
+                const res = await fetch(`${sheetsConfig.url}?t=${Date.now()}${tokenParam}`);
+                const data = await res.json();
+                if (data.ok && Array.isArray(data.records)) {
+                    records = data.records;
+                    persistRecords();
+                    refreshActiveView();
+                    updateSyncUI('synced', `Tersinkron (${records.length} sesi).`);
+                    if (!silent) showToast('Sinkronisasi Spreadsheet berhasil!', 'success');
+                    return true;
+                } else {
+                    throw new Error(data.error || 'Format respons tidak valid');
+                }
+            } catch (err) {
+                updateSyncUI('offline');
+                if (!silent) showToast('Gagal menarik data Spreadsheet', 'error');
+                return false;
+            }
+        }
+
+        async function flushQueueAndPull(silent = false) {
+            if (!sheetsConfig.url) {
+                if (!silent) openSettingsModal();
+                return;
+            }
+            if (!navigator.onLine) {
+                updateSyncUI('offline');
+                if (!silent) showToast('Tidak ada koneksi internet', 'error');
+                return;
+            }
+
+            if (pendingQueue.length > 0) {
+                updateSyncUI('syncing');
+                const remaining = [];
+                for (const item of pendingQueue) {
+                    try {
+                        await fetch(sheetsConfig.url, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ ...item, token: sheetsConfig.token || '' })
+                        });
+                    } catch (_) {
+                        remaining.push(item);
+                    }
+                }
+                pendingQueue = remaining;
+                persistQueue();
+            }
+
+            await pullFromSheets(silent);
+        }
+
+        function manualSync() {
+            flushQueueAndPull(false);
+        }
+
+        function openSettingsModal() {
+            document.getElementById('setting-sheets-url').value = sheetsConfig.url || '';
+            document.getElementById('setting-sheets-token').value = sheetsConfig.token || '';
+            updatePendingBadge();
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSettings() {
+            const url = document.getElementById('setting-sheets-url').value.trim();
+            const token = document.getElementById('setting-sheets-token').value.trim();
+            sheetsConfig = { url, token };
+            localStorage.setItem(CONFIG_KEY, JSON.stringify(sheetsConfig));
+            closeSettingsModal();
+            if (url) {
+                flushQueueAndPull(false);
+            } else {
+                updateSyncUI('unconfigured');
+                showToast('Pengaturan disimpan (Mode Lokal)', 'info');
+            }
+        }
+
+        // ==========================================
+        // NAVIGASI TAB
+        // ==========================================
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+
+            const titles = {
+                input: 'Input Pengecekan Cepat',
+                dashboard: 'Dashboard & Ringkasan KPI',
+                rekap: 'Rekapitulasi & Riwayat Data'
+            };
+            document.getElementById('page-title').textContent = titles[tabId];
+
+            document.querySelectorAll('.nav-desk-btn').forEach(btn => {
+                btn.className = 'nav-desk-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition';
+            });
+            const activeDesk = document.getElementById(`nav-desk-${tabId}`);
+            if (activeDesk) {
+                activeDesk.className = 'nav-desk-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-md transition';
+            }
+
+            document.querySelectorAll('.nav-mob-btn').forEach(btn => {
+                btn.className = 'nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-slate-500 transition';
+            });
+            const activeMob = document.getElementById(`nav-mob-${tabId}`);
+            if (activeMob) {
+                activeMob.className = 'nav-mob-btn flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl text-blue-600 bg-blue-50/70 transition';
+            }
+
+            refreshActiveView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function refreshActiveView() {
+            if (document.getElementById('tab-dashboard').classList.contains('active')) renderDashboard();
+            if (document.getElementById('tab-rekap').classList.contains('active')) renderRekap();
+        }
+
+        // ==========================================
+        // FORM INPUT CEPAT
+        // ==========================================
+        function initEmptyDraft() {
+            currentDraft = {};
+            PALLET_TYPES.forEach(p => {
+                currentDraft[p.id] = {
+                    jumlah_cek: 0, roda_tetap: 0, roda_putar: 0,
+                    no_lock: 0, deformasi: 0, karet_roda: 0, lain: 0, catatan: ''
+                };
+            });
+        }
+
+        function renderInputCards() {
+            const container = document.getElementById('pallet-cards-container');
+            container.innerHTML = PALLET_TYPES.map(pallet => {
+                const d = currentDraft[pallet.id];
+                const totalNG = calcPalletNG(d);
+                return `
+                <div id="card-${pallet.id}" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden transition hover:border-blue-300">
+                    <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-industrial-800 text-white text-xs font-bold flex items-center justify-center shrink-0">${pallet.no}</span>
+                            <h4 class="font-bold text-sm text-slate-900">${pallet.name}</h4>
+                        </div>
+                        <span id="badge-ng-${pallet.id}" class="text-[11px] font-bold px-2.5 py-1 rounded-full ${totalNG > 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}">
+                            ${totalNG > 0 ? `${totalNG} NG` : 'OK'}
+                        </span>
+                    </div>
+                    <div class="p-4 space-y-4">
+                        <div class="flex items-center justify-between bg-blue-50/80 border border-blue-100 rounded-xl p-2.5">
+                            <div>
+                                <p class="text-xs font-bold text-blue-900">JUMLAH CEK</p>
+                                <p class="text-[10px] text-blue-600">Total unit diperiksa</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="adjustValue('${pallet.id}', 'jumlah_cek', -1)" class="touch-btn w-10 h-10 rounded-xl bg-white border border-blue-200 text-blue-700 font-bold text-xl flex items-center justify-center shadow-sm active:bg-blue-100">−</button>
+                                <input type="number" id="val-${pallet.id}-jumlah_cek" value="${d.jumlah_cek}" onchange="setDirectValue('${pallet.id}', 'jumlah_cek', this.value)" class="w-12 text-center font-extrabold text-lg text-blue-900 bg-transparent outline-none">
+                                <button type="button" onclick="adjustValue('${pallet.id}', 'jumlah_cek', 1)" class="touch-btn w-10 h-10 rounded-xl bg-blue-600 text-white font-bold text-xl flex items-center justify-center shadow-sm active:bg-blue-700">+</button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            ${NG_CATEGORIES.map(cat => `
+                                <div class="border border-slate-200 rounded-xl p-2.5 flex flex-col justify-between bg-white">
+                                    <span class="text-[11px] font-semibold text-slate-600 leading-tight mb-2">${cat.label}</span>
+                                    <div class="flex items-center justify-between gap-1">
+                                        <button type="button" onclick="adjustValue('${pallet.id}', '${cat.key}', -1)" class="touch-btn w-9 h-9 rounded-lg bg-slate-100 text-slate-700 font-bold text-lg flex items-center justify-center active:bg-slate-200">−</button>
+                                        <input type="number" id="val-${pallet.id}-${cat.key}" value="${d[cat.key]}" onchange="setDirectValue('${pallet.id}', '${cat.key}', this.value)" class="w-9 text-center font-bold text-base ${d[cat.key] > 0 ? 'text-red-600' : 'text-slate-800'} bg-transparent outline-none">
+                                        <button type="button" onclick="adjustValue('${pallet.id}', '${cat.key}', 1)" class="touch-btn w-9 h-9 rounded-lg bg-red-500 text-white font-bold text-lg flex items-center justify-center shadow-sm active:bg-red-600">+</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div>
+                            <input type="text" id="note-${pallet.id}" value="${d.catatan}" oninput="currentDraft['${pallet.id}'].catatan = this.value" placeholder="Catatan opsional untuk NG Lain..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function adjustValue(palletId, field, delta) {
+            let nextVal = (currentDraft[palletId][field] || 0) + delta;
+            if (nextVal < 0) nextVal = 0;
+            currentDraft[palletId][field] = nextVal;
+            const inputEl = document.getElementById(`val-${palletId}-${field}`);
+            if (inputEl) {
+                inputEl.value = nextVal;
+                if (field !== 'jumlah_cek') {
+                    inputEl.classList.toggle('text-red-600', nextVal > 0);
+                    inputEl.classList.toggle('text-slate-800', nextVal === 0);
+                }
+            }
+            updatePalletBadge(palletId);
+            updateSessionSummary();
+        }
+
+        function setDirectValue(palletId, field, rawVal) {
+            let val = parseInt(rawVal, 10);
+            if (isNaN(val) || val < 0) val = 0;
+            currentDraft[palletId][field] = val;
+            document.getElementById(`val-${palletId}-${field}`).value = val;
+            updatePalletBadge(palletId);
+            updateSessionSummary();
+        }
+
+        function calcPalletNG(obj) {
+            return NG_CATEGORIES.reduce((sum, cat) => sum + (Number(obj[cat.key]) || 0), 0);
+        }
+
+        function updatePalletBadge(palletId) {
+            const totalNG = calcPalletNG(currentDraft[palletId]);
+            const badge = document.getElementById(`badge-ng-${palletId}`);
+            if (!badge) return;
+            badge.textContent = totalNG > 0 ? `${totalNG} NG` : 'OK';
+            badge.className = `text-[11px] font-bold px-2.5 py-1 rounded-full ${totalNG > 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`;
+        }
+
+        function updateSessionSummary() {
+            let totalCheck = 0, totalNG = 0;
+            PALLET_TYPES.forEach(p => {
+                totalCheck += Number(currentDraft[p.id].jumlah_cek) || 0;
+                totalNG += calcPalletNG(currentDraft[p.id]);
+            });
+            const rate = totalCheck > 0 ? ((totalNG / totalCheck) * 100).toFixed(1) : '0';
+            document.getElementById('session-total-check').textContent = totalCheck;
+            document.getElementById('session-total-ng').textContent = totalNG;
+            document.getElementById('session-ng-rate').textContent = `${rate}%`;
+        }
+
+        function generateRecordId() {
+            const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+            return `REC-${Date.now()}-${rand}`;
+        }
+
+        async function saveInspection() {
+            const date = document.getElementById('inp-date').value;
+            const shift = document.getElementById('inp-shift').value;
+            const checker = document.getElementById('inp-checker').value.trim();
+
+            if (!date) return showToast('Mohon pilih tanggal inspeksi!', 'error');
+            if (!checker) {
+                showToast('Mohon isi nama petugas / checker!', 'error');
+                document.getElementById('inp-checker').focus();
+                return;
+            }
+
+            let totalAny = 0;
+            PALLET_TYPES.forEach(p => {
+                totalAny += currentDraft[p.id].jumlah_cek + calcPalletNG(currentDraft[p.id]);
+            });
+            if (totalAny === 0) return showToast('Belum ada angka pengecekan atau NG yang diisi!', 'error');
+
+            const newRecord = {
+                id: generateRecordId(),
+                timestamp: new Date().toISOString(),
+                date, shift, checker,
+                items: JSON.parse(JSON.stringify(currentDraft))
+            };
+
+            records.unshift(newRecord);
+            persistRecords();
+            initEmptyDraft();
+            renderInputCards();
+            updateSessionSummary();
+
+            const sent = await sendPayloadToSheets({
+                action: 'save',
+                record: newRecord,
+                summary: buildSummaryPayload()
+            });
+
+            if (sent) {
+                showToast('Tersimpan & terkirim ke Google Sheets!', 'success');
+            } else {
+                showToast('Tersimpan lokal (menunggu sync)', 'info');
+            }
+        }
+
+        function confirmResetForm() {
+            openConfirmModal(
+                'Reset Angka Form?',
+                'Semua angka yang sedang diinput pada halaman ini akan dikembalikan ke 0.',
+                () => {
+                    initEmptyDraft();
+                    renderInputCards();
+                    updateSessionSummary();
+                    showToast('Form telah direset ke 0', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // DASHBOARD KPI & CHART.JS
+        // ==========================================
+        function getAggregatedData(sourceRecords) {
+            const byPallet = {};
+            const byCategory = {};
+            PALLET_TYPES.forEach(p => {
+                byPallet[p.id] = {
+                    name: p.name, no: p.no, jumlah_cek: 0,
+                    roda_tetap: 0, roda_putar: 0, no_lock: 0,
+                    deformasi: 0, karet_roda: 0, lain: 0, total_ng: 0
+                };
+            });
+            NG_CATEGORIES.forEach(c => { byCategory[c.key] = 0; });
+
+            let grandTotalCheck = 0, grandTotalNG = 0;
+            sourceRecords.forEach(rec => {
+                PALLET_TYPES.forEach(p => {
+                    const item = rec.items && rec.items[p.id];
+                    if (!item) return;
+                    const cek = Number(item.jumlah_cek) || 0;
+                    byPallet[p.id].jumlah_cek += cek;
+                    grandTotalCheck += cek;
+                    NG_CATEGORIES.forEach(c => {
+                        const val = Number(item[c.key]) || 0;
+                        byPallet[p.id][c.key] += val;
+                        byPallet[p.id].total_ng += val;
+                        byCategory[c.key] += val;
+                        grandTotalNG += val;
+                    });
+                });
+            });
+            return { byPallet, byCategory, grandTotalCheck, grandTotalNG };
+        }
+
+        function renderDashboard() {
+            const agg = getAggregatedData(records);
+            const rate = agg.grandTotalCheck > 0 ? (agg.grandTotalNG / agg.grandTotalCheck) * 100 : 0;
+
+            document.getElementById('kpi-total-check').textContent = agg.grandTotalCheck.toLocaleString('id-ID');
+            document.getElementById('kpi-total-ng').textContent = agg.grandTotalNG.toLocaleString('id-ID');
+            document.getElementById('kpi-ng-rate').textContent = `${rate.toFixed(1)}%`;
+
+            const statusBadge = document.getElementById('kpi-status-badge');
+            if (rate === 0) {
+                statusBadge.textContent = 'Status: Sangat Baik';
+                statusBadge.className = 'text-[11px] font-semibold text-emerald-600 mt-1';
+            } else if (rate <= 10) {
+                statusBadge.textContent = 'Status: Terkendali';
+                statusBadge.className = 'text-[11px] font-semibold text-blue-600 mt-1';
+            } else {
+                statusBadge.textContent = 'Status: Perlu Perhatian';
+                statusBadge.className = 'text-[11px] font-semibold text-red-600 mt-1';
+            }
+
+            let topCat = { label: '-', count: 0 };
+            NG_CATEGORIES.forEach(c => {
+                if (agg.byCategory[c.key] > topCat.count) topCat = { label: c.short, count: agg.byCategory[c.key] };
+            });
+            document.getElementById('kpi-top-ng').textContent = topCat.count > 0 ? topCat.label : '-';
+            document.getElementById('kpi-top-ng-count').textContent = `${topCat.count} temuan`;
+
+            const ctxPallet = document.getElementById('chart-by-pallet').getContext('2d');
+            if (chartByPallet) chartByPallet.destroy();
+            chartByPallet = new Chart(ctxPallet, {
+                type: 'bar',
+                data: {
+                    labels: PALLET_TYPES.map(p => p.name.replace('PALET ', '')),
+                    datasets: [{
+                        label: 'Jumlah NG',
+                        data: PALLET_TYPES.map(p => agg.byPallet[p.id].total_ng),
+                        backgroundColor: '#ef4444',
+                        borderRadius: 8,
+                        barThickness: 'flex',
+                        maxBarThickness: 40
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }
+                }
+            });
+
+            const ctxCat = document.getElementById('chart-by-category').getContext('2d');
+            if (chartByCategory) chartByCategory.destroy();
+            chartByCategory = new Chart(ctxCat, {
+                type: 'doughnut',
+                data: {
+                    labels: NG_CATEGORIES.map(c => c.short),
+                    datasets: [{
+                        data: NG_CATEGORIES.map(c => agg.byCategory[c.key]),
+                        backgroundColor: NG_CATEGORIES.map(c => c.color),
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 } } } },
+                    cutout: '62%'
+                }
+            });
+        }
+
+        // ==========================================
+        // REKAPITULASI & RIWAYAT
+        // ==========================================
+        function getFilteredRecords() {
+            const fDate = document.getElementById('filter-date').value;
+            const fShift = document.getElementById('filter-shift').value;
+            return records.filter(r => {
+                if (fDate && r.date !== fDate) return false;
+                if (fShift !== 'ALL' && r.shift !== fShift) return false;
+                return true;
+            });
+        }
+
+        function resetFilters() {
+            document.getElementById('filter-date').value = '';
+            document.getElementById('filter-shift').value = 'ALL';
+            document.getElementById('filter-search').value = '';
+            renderRekap();
+        }
+
+        function renderRekap() {
+            const filtered = getFilteredRecords();
+            const searchQuery = document.getElementById('filter-search').value.toLowerCase().trim();
+            const agg = getAggregatedData(filtered);
+
+            const tbody = document.getElementById('rekap-matrix-body');
+            let rowsHtml = '';
+            let sumCheck = 0, sumTetap = 0, sumPutar = 0, sumLock = 0, sumDef = 0, sumKaret = 0, sumLain = 0, sumNG = 0;
+
+            PALLET_TYPES.forEach(p => {
+                if (searchQuery && !p.name.toLowerCase().includes(searchQuery)) return;
+                const row = agg.byPallet[p.id];
+                const pct = row.jumlah_cek > 0 ? ((row.total_ng / row.jumlah_cek) * 100).toFixed(1) : '0.0';
+
+                sumCheck += row.jumlah_cek; sumTetap += row.roda_tetap; sumPutar += row.roda_putar;
+                sumLock += row.no_lock; sumDef += row.deformasi; sumKaret += row.karet_roda;
+                sumLain += row.lain; sumNG += row.total_ng;
+
+                rowsHtml += `
+                <tr class="hover:bg-blue-50/40 transition text-center">
+                    <td class="border border-slate-200 px-3 py-2.5 font-bold text-slate-600">${p.no}</td>
+                    <td class="border border-slate-200 px-3 py-2.5 text-left font-bold text-slate-900">${p.name}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 font-semibold bg-blue-50/30">${row.jumlah_cek}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.roda_tetap > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.roda_tetap}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.roda_putar > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.roda_putar}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.no_lock > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.no_lock}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.deformasi > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.deformasi}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.karet_roda > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.karet_roda}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 ${row.lain > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${row.lain}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 font-extrabold ${row.total_ng > 0 ? 'text-red-700 bg-red-50' : 'text-emerald-700 bg-emerald-50'}">${row.total_ng}</td>
+                    <td class="border border-slate-200 px-2 py-2.5 font-bold ${Number(pct) > 10 ? 'text-red-600' : 'text-slate-700'}">${pct}%</td>
+                </tr>`;
+            });
+
+            tbody.innerHTML = rowsHtml || `<tr><td colspan="11" class="p-6 text-center text-slate-400">Tidak ada palet yang cocok dengan pencarian</td></tr>`;
+
+            const totalPct = sumCheck > 0 ? ((sumNG / sumCheck) * 100).toFixed(1) : '0.0';
+            document.getElementById('rekap-matrix-foot').innerHTML = `
+                <tr>
+                    <td colspan="2" class="border border-slate-300 px-3 py-2.5 text-right uppercase">TOTAL</td>
+                    <td class="border border-slate-300 px-2 py-2.5 text-blue-800">${sumCheck}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumTetap}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumPutar}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumLock}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumDef}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumKaret}</td>
+                    <td class="border border-slate-300 px-2 py-2.5">${sumLain}</td>
+                    <td class="border border-slate-300 px-2 py-2.5 text-red-700 bg-red-100">${sumNG}</td>
+                    <td class="border border-slate-300 px-2 py-2.5 text-orange-700">${totalPct}%</td>
+                </tr>`;
+
+            const logContainer = document.getElementById('history-log-container');
+            if (filtered.length === 0) {
+                logContainer.innerHTML = `
+                    <div class="p-8 text-center text-slate-400">
+                        <p class="text-sm font-semibold">Belum ada riwayat data inspeksi</p>
+                        <p class="text-xs mt-1">Data yang Anda simpan di tab Input akan muncul di sini.</p>
+                    </div>`;
+                return;
+            }
+
+            logContainer.innerHTML = filtered.map(rec => {
+                let recCheck = 0, recNG = 0;
+                PALLET_TYPES.forEach(p => {
+                    const it = rec.items && rec.items[p.id];
+                    if (it) { recCheck += Number(it.jumlah_cek) || 0; recNG += calcPalletNG(it); }
+                });
+                return `
+                <div class="p-4 flex items-center justify-between gap-3 hover:bg-slate-50 transition">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="text-xs font-bold text-slate-900">${rec.date}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${rec.shift}</span>
+                            <span class="text-xs text-slate-500 font-medium truncate">• ${rec.checker}</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs">
+                            <span class="text-slate-600">Cek: <strong class="text-slate-900">${recCheck}</strong></span>
+                            <span class="text-slate-600">NG: <strong class="${recNG > 0 ? 'text-red-600' : 'text-emerald-600'}">${recNG}</strong></span>
+                        </div>
+                    </div>
+                    <button onclick="confirmDeleteRecord('${rec.id}')" class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition shrink-0" title="Hapus Sesi">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>`;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function confirmDeleteRecord(recId) {
+            openConfirmModal(
+                'Hapus Data Sesi?',
+                'Data sesi inspeksi yang dipilih akan dihapus permanen dari riwayat dan Google Sheets.',
+                async () => {
+                    records = records.filter(r => r.id !== recId);
+                    persistRecords();
+                    renderRekap();
+                    await sendPayloadToSheets({ action: 'delete', id: recId, summary: buildSummaryPayload() });
+                    showToast('Data sesi berhasil dihapus', 'info');
+                }
+            );
+        }
+
+        function confirmClearAllData() {
+            if (records.length === 0) return showToast('Tidak ada data untuk dihapus', 'info');
+            openConfirmModal(
+                'Hapus Semua Riwayat?',
+                'Seluruh data inspeksi di browser ini dan di Google Sheets akan dihapus secara permanen.',
+                async () => {
+                    records = [];
+                    persistRecords();
+                    renderRekap();
+                    await sendPayloadToSheets({ action: 'clear' });
+                    showToast('Semua riwayat berhasil dihapus', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // EXPORT KE CSV
+        // ==========================================
+        function exportToCSV() {
+            const filtered = getFilteredRecords();
+            if (filtered.length === 0) return showToast('Tidak ada data untuk diekspor!', 'error');
+
+            const agg = getAggregatedData(filtered);
+            const headers = [
+                'NO', 'NAMA PALET/TROLI', 'JUMLAH CEK',
+                'NG RODA TETAP', 'NG RODA PUTAR', 'TIDAK ADA PENGUNCI',
+                'NG DEFORMASI', 'NG KARET RODA', 'NG LAIN', 'TOTAL NG', '% NG'
+            ];
+
+            const csvRows = [headers.join(',')];
+            PALLET_TYPES.forEach(p => {
+                const r = agg.byPallet[p.id];
+                const pct = r.jumlah_cek > 0 ? ((r.total_ng / r.jumlah_cek) * 100).toFixed(1) + '%' : '0.0%';
+                csvRows.push([
+                    p.no, `"${p.name}"`, r.jumlah_cek,
+                    r.roda_tetap, r.roda_putar, r.no_lock,
+                    r.deformasi, r.karet_roda, r.lain, r.total_ng, pct
+                ].join(','));
+            });
+
+            const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('href', url);
+            a.setAttribute('download', `Rekap_Pallet_Troli_NG_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast('File CSV berhasil diunduh!', 'success');
+        }
+
+        // ==========================================
+        // UTILITAS TOAST & MODAL
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `${styles[type] || styles.info} px-4 py-3 rounded-xl shadow-lg text-sm font-semibold flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-[-10px] opacity-0`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => toast.classList.remove('translate-y-[-10px]', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-10px]');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+    </script>
+</body>
+</html>
